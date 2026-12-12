@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>إدارة المشاركات · يا مال العز</title>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--g:#0b5d3b;--bg:light-dark(#f6f1e6,#14201a);--card:light-dark(#fff,#1b2a22);--ink:light-dark(#17231c,#eef3ef);--line:light-dark(#e4dccb,#2b3d33);--mute:light-dark(#5b6b61,#a9b8ae)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,sans-serif}
+header{background:var(--g);color:#fff;padding:18px}
+h1{font:700 26px "Reem Kufi",sans-serif;margin:0}
+main{max-width:1100px;margin:0 auto;padding:20px 16px}
+input,select{font:16px Tajawal,sans-serif;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--g);color:#fff;font:700 15px Tajawal,sans-serif;cursor:pointer}
+button.red{background:#b42318}button.gray{background:#6b7a71}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.it{background:var(--card);border:2px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.it.pending{border-color:#d9a400}
+.it img{width:100%;max-height:260px;object-fit:contain;background:#0001}
+.it .b{padding:12px;display:grid;gap:8px;flex:1}
+.it p{margin:0;white-space:pre-wrap}
+.meta{font-size:14px;color:var(--mute)}
+.st{font-weight:700;font-size:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.msg{font-weight:700;min-height:1.5em}
+</style>
+</head>
+<body>
+<header><h1>إدارة مشاركات «يا مال العز»</h1><div>متوسطة صفية بنت الخطاب وثانوية الخيزران</div></header>
+<main>
+  <form class="bar" id="login">
+    <input type="password" id="pw" placeholder="كلمة مرور الإدارة" autocomplete="current-password" required>
+    <button type="submit">دخول</button>
+    <a href="/">العودة للموقع</a>
+  </form>
+  <div class="bar" id="tools" hidden>
+    <select id="show"><option value="pending">بانتظار المراجعة</option><option value="approved">المنشورة</option><option value="all">الكل</option></select>
+    <button type="button" id="refresh" class="gray">تحديث</button>
+    <span id="counts" class="meta"></span>
+  </div>
+  <div class="msg" id="msg" aria-live="polite"></div>
+  <div class="list" id="list"></div>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KIND={message:"رسالة",card:"بطاقة",drawing:"رسمة",audio:"صوتية"};
+let pw="",items=[];
+try{pw=sessionStorage.getItem("yamal-pw")||""}catch{}
+async function api(body){const r=await fetch("/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pw,...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"خطأ");return d}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+async function load(){
+  $("#msg").textContent="جارٍ التحميل…";
+  try{const d=await api({action:"list"});items=d.items||[];$("#login").hidden=true;$("#tools").hidden=false;$("#msg").textContent="";try{sessionStorage.setItem("yamal-pw",pw)}catch{};render()}
+  catch(e){$("#msg").textContent=e.message;$("#login").hidden=false;$("#tools").hidden=true}
+}
+function render(){
+  const v=$("#show").value,pend=items.filter(p=>p.status!=="approved").length;
+  $("#counts").textContent=`بانتظار المراجعة: ${pend} · المنشورة: ${items.length-pend}`;
+  const list=items.filter(p=>v==="all"||(v==="approved"?p.status==="approved":p.status!=="approved"));
+  const L=$("#list");L.replaceChildren();
+  if(!list.length){L.append(el("div","meta","لا توجد مشاركات هنا."));return}
+  for(const p of list){
+    const it=el("div","it"+(p.status==="approved"?"":" pending"));
+    const src="/api/media?id="+encodeURIComponent(p.id)+"&k="+encodeURIComponent(pw);
+    if(p.hasMedia&&p.type!=="audio"){const im=new Image();im.src=src;im.alt=KIND[p.type];it.append(im)}
+    const b=el("div","b");
+    b.append(el("div","st",(KIND[p.type]||"")+" · "+(p.status==="approved"?"منشورة":"بانتظار المراجعة")));
+    if(p.text)b.append(el("p",null,p.text));
+    if(p.hasMedia&&p.type==="audio"){const a=document.createElement("audio");a.controls=true;a.src=src;a.style.width="100%";b.append(a)}
+    b.append(el("div","meta",(p.name||"بدون اسم")+(p.role?" · "+p.role:"")+" · "+new Date(p.created).toLocaleString("ar-SA")));
+    const acts=el("div","acts");
+    const mk=(t,c,action,conf)=>{const x=el("button",c,t);x.type="button";x.addEventListener("click",async()=>{if(conf&&x.dataset.c!=="1"){x.dataset.c="1";x.textContent="تأكيد الحذف";return}x.disabled=true;try{await api({action,id:p.id});if(action==="delete")items=items.filter(i=>i.id!==p.id);else p.status=action==="approve"?"approved":"pending";render()}catch(e){$("#msg").textContent=e.message;x.disabled=false}});return x};
+    if(p.status==="approved")acts.append(mk("إخفاء من المعرض","gray","hide"));else acts.append(mk("نشر في المعرض","","approve"));
+    acts.append(mk("حذف","red","delete",true));
+    b.append(acts);it.append(b);$("#list").append(it);
+  }
+}
+$("#login").addEventListener("submit",e=>{e.preventDefault();pw=$("#pw").value;load()});
+$("#show").addEventListener("change",render);
+$("#refresh").addEventListener("click",load);
+if(pw)load();
+}
+</script>
+</body>
+</html>
